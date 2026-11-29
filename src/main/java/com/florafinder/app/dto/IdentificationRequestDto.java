@@ -11,7 +11,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * Request payload containing observed morphological traits for botanical identification.
+ * Request payload containing observed traits for botanical identification.
  */
 @Data
 @Builder
