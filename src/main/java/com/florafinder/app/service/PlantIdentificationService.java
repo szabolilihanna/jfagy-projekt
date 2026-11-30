@@ -14,32 +14,33 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Core botanical identification engine implementing weighted trait scoring, toxicity alerts, and
- * rarity index calculation.
+ * Core botanical identification engine implementing weighted trait scoring, toxicity warnings, and
+ * specimen-based rarity classification.
  */
 @Service
 @RequiredArgsConstructor
 public class PlantIdentificationService {
 
-  static final int FLOWER_COLOR_WEIGHT = 45;
+  static final int FLOWER_COLOR_WEIGHT = 40;
   static final int LEAF_SHAPE_WEIGHT = 35;
-  static final int HABITAT_WEIGHT = 20;
+  static final int HABITAT_WEIGHT = 25;
+  static final long COMMON_SPECIMEN_THRESHOLD = 10L;
 
   private final PlantSpeciesRepository plantSpeciesRepository;
   private final FieldObservationRepository fieldObservationRepository;
 
   /**
    * Evaluates all stored plant species against the provided morphological criteria and returns a
-   * ranked list of matching candidates with toxicity warnings and rarity metrics.
+   * list sorted by match percentage descending.
    *
    * @param request observed plant characteristics
-   * @return ranked list of matching species
+   * @return ranked list of identification results
    * @throws IllegalArgumentException if no identification criteria are supplied
    */
   @Transactional(readOnly = true)
   public List<IdentificationResultDto> identify(IdentificationRequestDto request) {
     validateRequest(request);
-    int threshold = request.getMinScore() != null ? request.getMinScore() : 1;
+    int threshold = request.getMinScore() != null ? request.getMinScore() : 0;
 
     List<IdentificationResultDto> results = new ArrayList<>();
     for (PlantSpecies species : plantSpeciesRepository.findAll()) {
@@ -51,80 +52,36 @@ public class PlantIdentificationService {
 
     results.sort(Comparator
         .comparingInt(IdentificationResultDto::getMatchPercentage).reversed()
-        .thenComparing(Comparator.comparingInt(
-            (IdentificationResultDto r) -> toxicityPriority(r.getToxicityLevel())).reversed())
         .thenComparing(IdentificationResultDto::getCommonName));
     return results;
   }
 
   /**
-   * Determines the warning message for a given toxicity level.
+   * Builds a danger warning message for toxic plant species.
    *
    * @param toxicityLevel toxicity classification
-   * @return localized Hungarian warning message
+   * @return Hungarian warning message for {@link ToxicityLevel#DEADLY} or
+   *     {@link ToxicityLevel#MILDLY_TOXIC}, or {@code null} otherwise
    */
-  public String buildWarningMessage(ToxicityLevel toxicityLevel) {
-    if (toxicityLevel == null) {
-      return "Ismeretlen mérgezőségi besorolás – kezelje óvatosan!";
+  public String buildDangerWarning(ToxicityLevel toxicityLevel) {
+    if (toxicityLevel == ToxicityLevel.DEADLY) {
+      return "VESZÉLY! Halálosan mérgező faj – ne érintse meg és ne fogyassza el!";
     }
-    return switch (toxicityLevel) {
-      case DEADLY ->
-          "VESZÉLY! Halálosan mérgező faj – ne érintse meg és ne fogyassza el!";
-      case MILDLY_TOXIC ->
-          "FIGYELEM! Enyhén mérgező faj – fogyasztása kerülendő.";
-      case HARMLESS ->
-          "Ártalmatlan, nem mérgező faj.";
-      case EDIBLE ->
-          "Ehető faj.";
-    };
+    if (toxicityLevel == ToxicityLevel.MILDLY_TOXIC) {
+      return "FIGYELEM! Enyhén mérgező faj – fogyasztása kerülendő.";
+    }
+    return null;
   }
 
   /**
-   * Determines whether a toxicity level requires an active poison warning alert.
+   * Calculates the rarity status based on the total observed specimen count.
    *
-   * @param toxicityLevel toxicity classification
-   * @return true for {@link ToxicityLevel#DEADLY} and {@link ToxicityLevel#MILDLY_TOXIC}
+   * @param totalSpecimenCount aggregated specimen count across all observations
+   * @return {@code "COMMON"} if total specimens are at least {@value #COMMON_SPECIMEN_THRESHOLD},
+   *     otherwise {@code "RARE"}
    */
-  public boolean isPoisonWarningRequired(ToxicityLevel toxicityLevel) {
-    return toxicityLevel == ToxicityLevel.DEADLY || toxicityLevel == ToxicityLevel.MILDLY_TOXIC;
-  }
-
-  /**
-   * Calculates the rarity status label based on recorded field observation count.
-   *
-   * @param observationCount total recorded observations for the species
-   * @return rarity status code
-   */
-  public String calculateRarityStatus(long observationCount) {
-    if (observationCount <= 0) {
-      return "CRITICAL_RARE";
-    }
-    if (observationCount <= 2) {
-      return "RARE";
-    }
-    if (observationCount <= 5) {
-      return "UNCOMMON";
-    }
-    return "COMMON";
-  }
-
-  /**
-   * Calculates a numeric rarity index between 15 (common) and 100 (unobserved/critical rare).
-   *
-   * @param observationCount total recorded observations for the species
-   * @return rarity index on a 0-100 scale
-   */
-  public int calculateRarityIndex(long observationCount) {
-    if (observationCount <= 0) {
-      return 100;
-    }
-    if (observationCount <= 2) {
-      return 75;
-    }
-    if (observationCount <= 5) {
-      return 45;
-    }
-    return 15;
+  public String calculateRarityStatus(long totalSpecimenCount) {
+    return totalSpecimenCount >= COMMON_SPECIMEN_THRESHOLD ? "COMMON" : "RARE";
   }
 
   private void validateRequest(IdentificationRequestDto request) {
@@ -145,13 +102,11 @@ public class PlantIdentificationService {
       PlantSpecies species, IdentificationRequestDto request) {
     int maxScore = 0;
     int earnedScore = 0;
-    List<String> matchedCriteria = new ArrayList<>();
 
     if (request.getFlowerColor() != null) {
       maxScore += FLOWER_COLOR_WEIGHT;
       if (request.getFlowerColor() == species.getFlowerColor()) {
         earnedScore += FLOWER_COLOR_WEIGHT;
-        matchedCriteria.add("FLOWER_COLOR");
       }
     }
 
@@ -159,7 +114,6 @@ public class PlantIdentificationService {
       maxScore += LEAF_SHAPE_WEIGHT;
       if (request.getLeafShape() == species.getLeafShape()) {
         earnedScore += LEAF_SHAPE_WEIGHT;
-        matchedCriteria.add("LEAF_SHAPE");
       }
     }
 
@@ -167,12 +121,12 @@ public class PlantIdentificationService {
       maxScore += HABITAT_WEIGHT;
       if (request.getHabitat() == species.getHabitat()) {
         earnedScore += HABITAT_WEIGHT;
-        matchedCriteria.add("HABITAT");
       }
     }
 
     int matchPercentage = (int) Math.round((earnedScore * 100.0) / maxScore);
-    long observationCount = fieldObservationRepository.countByPlantSpeciesId(species.getId());
+    long totalSpecimens =
+        fieldObservationRepository.sumSpecimenCountByPlantSpeciesId(species.getId());
 
     return IdentificationResultDto.builder()
         .speciesId(species.getId())
@@ -183,24 +137,9 @@ public class PlantIdentificationService {
         .habitat(species.getHabitat())
         .toxicityLevel(species.getToxicityLevel())
         .matchPercentage(matchPercentage)
-        .matchedCriteria(matchedCriteria)
-        .poisonWarning(isPoisonWarningRequired(species.getToxicityLevel()))
-        .warningMessage(buildWarningMessage(species.getToxicityLevel()))
-        .observationCount(observationCount)
-        .rarityStatus(calculateRarityStatus(observationCount))
-        .rarityIndex(calculateRarityIndex(observationCount))
+        .dangerWarning(buildDangerWarning(species.getToxicityLevel()))
+        .totalSpecimenCount(totalSpecimens)
+        .rarityStatus(calculateRarityStatus(totalSpecimens))
         .build();
-  }
-
-  private int toxicityPriority(ToxicityLevel level) {
-    if (level == null) {
-      return 0;
-    }
-    return switch (level) {
-      case DEADLY -> 4;
-      case MILDLY_TOXIC -> 3;
-      case HARMLESS -> 2;
-      case EDIBLE -> 1;
-    };
   }
 }
