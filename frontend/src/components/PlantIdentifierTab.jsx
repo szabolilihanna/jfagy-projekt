@@ -67,7 +67,7 @@ export default function PlantIdentifierTab({ onUnauthorized }) {
       <div className="card">
         <h2>Növényhatározó</h2>
         <p className="muted">
-          Adja meg a megfigyelt jegyeket (virágszín 40%, levélforma 35%, élőhely 25% súlyozással).
+          Adja meg a megfigyelt jegyeket (virágszín 40%, levélforma 30%, élőhely 30% súlyozással).
         </p>
 
         <form className="form-grid" onSubmit={handleSearch}>
