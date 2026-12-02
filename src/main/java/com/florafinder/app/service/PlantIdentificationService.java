@@ -22,8 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class PlantIdentificationService {
 
   static final int FLOWER_COLOR_WEIGHT = 40;
-  static final int LEAF_SHAPE_WEIGHT = 35;
-  static final int HABITAT_WEIGHT = 25;
+  static final int LEAF_SHAPE_WEIGHT = 30;
+  static final int HABITAT_WEIGHT = 30;
   static final long COMMON_SPECIMEN_THRESHOLD = 10L;
 
   private final PlantSpeciesRepository plantSpeciesRepository;
@@ -45,7 +45,7 @@ public class PlantIdentificationService {
     List<IdentificationResultDto> results = new ArrayList<>();
     for (PlantSpecies species : plantSpeciesRepository.findAll()) {
       IdentificationResultDto result = evaluateSpecies(species, request);
-      if (result.getMatchPercentage() >= threshold) {
+      if (result.getMatchPercentage() > 0 && result.getMatchPercentage() >= threshold) {
         results.add(result);
       }
     }

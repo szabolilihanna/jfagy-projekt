@@ -112,7 +112,7 @@ class PlantIdentificationServiceTest {
 
     List<IdentificationResultDto> results = identificationService.identify(request);
 
-    assertThat(results).hasSize(4);
+    assertThat(results).hasSize(3);
 
     IdentificationResultDto first = results.get(0);
     assertThat(first.getSpeciesId()).isEqualTo(1L);
@@ -129,12 +129,8 @@ class PlantIdentificationServiceTest {
     assertThat(results.get(1).getRarityStatus()).isEqualTo("RARE");
 
     assertThat(results.get(2).getSpeciesId()).isEqualTo(4L);
-    assertThat(results.get(2).getMatchPercentage()).isEqualTo(25);
+    assertThat(results.get(2).getMatchPercentage()).isEqualTo(30);
     assertThat(results.get(2).getRarityStatus()).isEqualTo("COMMON");
-
-    assertThat(results.get(3).getSpeciesId()).isEqualTo(2L);
-    assertThat(results.get(3).getMatchPercentage()).isEqualTo(0);
-    assertThat(results.get(3).getRarityStatus()).isEqualTo("COMMON");
   }
 
   @Test
@@ -169,11 +165,9 @@ class PlantIdentificationServiceTest {
 
     List<IdentificationResultDto> results = identificationService.identify(request);
 
-    assertThat(results).hasSize(2);
+    assertThat(results).hasSize(1);
     assertThat(results.get(0).getSpeciesId()).isEqualTo(2L);
     assertThat(results.get(0).getMatchPercentage()).isEqualTo(100);
-    assertThat(results.get(1).getSpeciesId()).isEqualTo(3L);
-    assertThat(results.get(1).getMatchPercentage()).isEqualTo(0);
   }
 
   @Test
